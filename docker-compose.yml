@@ -1,0 +1,119 @@
+name: cinebook
+
+services:
+  user-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-cinebook}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cinebook-dev}
+      POSTGRES_DB: userdb
+    volumes:
+      - user-db-data:/var/lib/postgresql/data
+      - ./services/user-service/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  user-service:
+    build: ./services/user-service
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-cinebook}:${POSTGRES_PASSWORD:-cinebook-dev}@user-db:5432/userdb
+    ports:
+      - "8001:8000"
+    depends_on:
+      user-db:
+        condition: service_healthy
+
+  reservation-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-cinebook}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cinebook-dev}
+      POSTGRES_DB: reservationdb
+    volumes:
+      - reservation-db-data:/var/lib/postgresql/data
+      - ./services/reservation-service/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ports:
+      - "127.0.0.1:5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  reservation-service:
+    build: ./services/reservation-service
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-cinebook}:${POSTGRES_PASSWORD:-cinebook-dev}@reservation-db:5432/reservationdb
+      USER_SERVICE_URL: http://user-service:8000
+      MOVIE_SERVICE_URL: http://movie-service:8000
+      HALL_SEAT_SERVICE_URL: http://hall-seat-service:8000
+    ports:
+      - "8002:8000"
+    depends_on:
+      reservation-db:
+        condition: service_healthy
+
+  movie-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-cinebook}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cinebook-dev}
+      POSTGRES_DB: moviedb
+    volumes:
+      - movie-db-data:/var/lib/postgresql/data
+      - ./services/movie-service/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ports:
+      - "127.0.0.1:5434:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  movie-service:
+    build: ./services/movie-service
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-cinebook}:${POSTGRES_PASSWORD:-cinebook-dev}@movie-db:5432/moviedb
+    ports:
+      - "8003:8000"
+    depends_on:
+      movie-db:
+        condition: service_healthy
+
+  hall-seat-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-cinebook}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cinebook-dev}
+      POSTGRES_DB: halldb
+    volumes:
+      - hall-seat-db-data:/var/lib/postgresql/data
+      - ./services/hall-seat-service/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ports:
+      - "127.0.0.1:5435:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  hall-seat-service:
+    build: ./services/hall-seat-service
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-cinebook}:${POSTGRES_PASSWORD:-cinebook-dev}@hall-seat-db:5432/halldb
+    ports:
+      - "8004:8000"
+    depends_on:
+      hall-seat-db:
+        condition: service_healthy
+
+volumes:
+  user-db-data:
+  reservation-db-data:
+  movie-db-data:
+  hall-seat-db-data:

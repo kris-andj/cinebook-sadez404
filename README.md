@@ -6,9 +6,10 @@ CineBook je spletna aplikacija za rezervacijo kino vstopnic, zgrajena z mikrosto
 
 ## Tehnologije
 
-- **Backend:** Python, FastAPI
+- **Backend:** Python — FastAPI (user-service, reservation-service), Flask (movie-service, hall-seat-service)
 - **Baze:** PostgreSQL (vsaka storitev ima svojo bazo)
-- **Frontend:** React / Vue
+- **Zagon:** Docker Compose (vsaka storitev in baza tečeta v svojem kontejnerju)
+- **Frontend:** Vue (v izdelavi)
 - **Avtentikacija:** JWT
 - **Komunikacija med storitvami:** REST
 
@@ -17,7 +18,7 @@ CineBook je spletna aplikacija za rezervacijo kino vstopnic, zgrajena z mikrosto
 | Član | Mikrostoritve |
 |------|---------------|
 | Anja Popović | API Gateway (Frontend API) |
-| Kristina Anđelković | Movie Service, Cinema Hall & Seat Service |
+| Kristina Anđelković | Movie Service, Hall & Seat Service |
 | Bor Silič | User Service, Reservation Service |
 
 ## Arhitektura
@@ -30,12 +31,14 @@ Frontend komunicira **samo** z API Gatewayem.
 
 ```
 cinebook/
-├── api-gateway/          # Anja
-├── movie-service/        # Kristina
-├── seat-service/         # Kristina (Cinema Hall & Seat Service)
-├── user-service/         # Bor
-├── reservation-service/  # Bor
-├── frontend/
+├── services/
+│   ├── user-service/         # Bor — FastAPI (main.py)
+│   ├── reservation-service/  # Bor — FastAPI (main.py)
+│   ├── movie-service/        # Kristina — Flask (app.py)
+│   └── hall-seat-service/    # Kristina — Flask (app.py)
+├── docker-compose.yml
+├── .env.example
+├── frontend/                 # kasneje (Anja)
 └── README.md
 ```
 
@@ -43,52 +46,61 @@ Vsak dela v svoji mapi, tako se izognemo konfliktom.
 
 ## Mikrostoritve in API
 
-### API Gateway – Anja Popović
+### API Gateway – Anja Popović (v izdelavi, vrata 8000)
 Edina vstopna točka za frontend. Preveri JWT žeton in zahtevo pošlje naprej na pravo storitev. Nima svoje baze.
 
 | Metoda | Pot | Opis |
 |--------|-----|------|
 | ANY | `/api/*` | posreduje zahtevo ustrezni storitvi |
 
-### Movie Service – Kristina Anđelković
-Hrani filme in termine projekcij. Baza: **Movie DB**.
+### Movie Service (`services/movie-service`, Flask) – Kristina Anđelković
+Hrani filme in termine projekcij. Baza: **moviedb**.
 
 | Metoda | Pot | Opis |
 |--------|-----|------|
 | GET | `/movies` | seznam filmov |
-| GET | `/movies/{id}` | podrobnosti filma |
+| GET | `/movies/{movie_id}` | podrobnosti filma |
 | POST | `/movies` | doda film |
-| GET | `/screenings/{id}` | podatki o terminu |
+| PUT | `/movies/{movie_id}` | posodobi film |
+| DELETE | `/movies/{movie_id}` | izbriše film |
+| GET | `/screenings/{screening_id}` | podatki o terminu |
 | POST | `/screenings` | doda termin |
 
-### Cinema Hall & Seat Service – Kristina Anđelković
-Hrani dvorane in sedeže ter skrbi za začasno zaklepanje sedežev. Baza: **Hall DB**.
+### Hall & Seat Service (`services/hall-seat-service`, Flask) – Kristina Anđelković
+Hrani dvorane in sedeže ter skrbi za začasno zaklepanje sedežev. Baza: **halldb**.
 
 | Metoda | Pot | Opis |
 |--------|-----|------|
 | GET | `/halls` | seznam dvoran |
-| GET | `/screenings/{id}/seats` | prosti in zasedeni sedeži |
+| PUT | `/halls/{hall_id}` | posodobi dvorano |
+| DELETE | `/halls/{hall_id}` | izbriše dvorano |
+| GET | `/screenings/{screening_id}/seats` | prosti in zasedeni sedeži |
 | POST | `/seats/lock` | začasno zaklene sedeže |
 | POST | `/seats/release` | sprosti sedeže |
 
-### User Service – Bor Silič
-Registracija in prijava uporabnikov. Ob prijavi vrne JWT žeton. Baza: **User DB**.
+### User Service (`services/user-service`, FastAPI) – Bor Silič
+Registracija in prijava uporabnikov. Ob prijavi vrne JWT žeton. Baza: **userdb**.
 
 | Metoda | Pot | Opis |
 |--------|-----|------|
 | POST | `/register` | registracija |
 | POST | `/login` | prijava, vrne JWT |
-| GET | `/users/{id}` | podatki o uporabniku |
+| GET | `/users` | seznam uporabnikov |
+| GET | `/users/{user_id}` | podatki o uporabniku |
+| PUT | `/users/{user_id}` | posodobi uporabnika |
+| DELETE | `/users/{user_id}` | izbriše uporabnika |
 
-### Reservation Service – Bor Silič
-Ustvari rezervacijo in simulira plačilo. Baza: **Reservation DB**.
+### Reservation Service (`services/reservation-service`, FastAPI) – Bor Silič
+Ustvari rezervacijo in simulira plačilo. Baza: **reservationdb**.
 
 | Metoda | Pot | Opis |
 |--------|-----|------|
 | POST | `/reservations` | nova rezervacija |
 | GET | `/reservations/me` | moje rezervacije |
-| POST | `/reservations/{id}/pay` | simulirano plačilo |
-| DELETE | `/reservations/{id}` | preklic rezervacije |
+| GET | `/reservations/{reservation_id}` | podrobnosti rezervacije |
+| PUT | `/reservations/{reservation_id}` | posodobi rezervacijo |
+| POST | `/reservations/{reservation_id}/pay` | simulirano plačilo |
+| DELETE | `/reservations/{reservation_id}` | preklic rezervacije |
 
 ## Potek rezervacije
 
@@ -96,29 +108,50 @@ Vse zahteve gredo čez API Gateway. Ko uporabnik naredi rezervacijo, Reservation
 
 1. pri **User Service** preveri uporabnika,
 2. pri **Movie Service** preveri termin,
-3. pri **Cinema Hall & Seat Service** zaklene sedeže.
+3. pri **Hall & Seat Service** zaklene sedeže.
 
 Če je vse v redu, se rezervacija shrani in uporabnik jo lahko plača.
 
-## Zagon (lokalno)
+## Zagon
 
-Vsaka storitev se zažene posebej. Primer za eno storitev:
+Vse storitve in baze zaženemo z enim ukazom (po potrebi najprej zgradi slike, nato požene v ozadju):
 
 ```bash
-cd movie-service
-pip install -r requirements.txt
-uvicorn main:app --reload --port 8001
+sudo docker compose up --build -d
 ```
 
-Predlagana vrata:
+Ustavitev:
 
-| Storitev | Vrata |
-|----------|-------|
-| API Gateway | 8000 |
-| Movie Service | 8001 |
-| Cinema Hall & Seat Service | 8002 |
-| User Service | 8003 |
-| Reservation Service | 8004 |
+```bash
+sudo docker compose down        # ustavi kontejnerje, podatki ostanejo
+sudo docker compose down -v     # ustavi in zbriše še volumne (svež začetek)
+```
+
+Opombe:
+
+- Datoteke `init.sql` morajo ostati berljive za vse (mode 644) — postgres kontejnerji jih berejo prek bind mounta kot uporabnik `postgres`.
+- Privzete prijavne podatke za baze najdeš v `.env.example` (po potrebi prekopiraj v `.env`).
+
+Smoke test (vsaka storitev ima `GET /health`):
+
+```bash
+curl http://localhost:8001/health   # user-service
+curl http://localhost:8002/health   # reservation-service
+curl http://localhost:8003/health   # movie-service
+curl http://localhost:8004/health   # hall-seat-service
+```
+
+Vrata na hostu (znotraj kontejnerja vsaka storitev posluša na vratih 8000):
+
+| Storitev | Vrata na hostu | Baza | Vrata baze na hostu |
+|----------|----------------|------|---------------------|
+| API Gateway (kasneje) | 8000 | — | — |
+| User Service | 8001 | userdb | 5432 |
+| Reservation Service | 8002 | reservationdb | 5433 |
+| Movie Service | 8003 | moviedb | 5434 |
+| Hall & Seat Service | 8004 | halldb | 5435 |
+
+Do baz na hostu dostopamo samo prek `127.0.0.1`.
 
 ## Pravila za delo z Gitom
 
@@ -126,3 +159,17 @@ Predlagana vrata:
 2. Delaj samo v svoji mapi.
 3. Pogosto naredi **Commit** s kratkim opisom (npr. `dodan GET /movies`).
 4. Na koncu naredi **Push**.
+
+---
+
+## Docker scaffold (postavitev)
+
+Repo trenutno vsebuje Docker scaffold za štiri backend storitve, vsaka s svojo PostgreSQL bazo (glej `docker-compose.yml`). API gateway + Vue frontend se dodata kasneje. Pregled storitev, tehnologij in vrat je v razdelkih zgoraj.
+
+### Naslednji koraki
+
+Vsak član implementira placeholder endpointe (HTTP 501 z komentarjem `# TODO(...)`, npr. `# TODO(Bor)`) v svoji storitvi:
+
+- Bor (član 3): `services/user-service/main.py`, `services/reservation-service/main.py`
+- Kristina (član 2): `services/movie-service/app.py`, `services/hall-seat-service/app.py`
+- Anja (član 1): API gateway + Vue frontend (še ni del tega scaffolda)
