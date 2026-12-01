@@ -1,0 +1,570 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "CineBook movie-service",
+    "version": "1.0.0",
+    "description": "Movies and screenings. Owner: Kristina. Database: moviedb."
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Service and database status",
+        "responses": {
+          "200": {
+            "description": "Service is up"
+          },
+          "503": {
+            "description": "Database is down"
+          }
+        }
+      }
+    },
+    "/movies": {
+      "get": {
+        "tags": [
+          "Movies"
+        ],
+        "summary": "List all movies",
+        "responses": {
+          "200": {
+            "description": "All movies",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Movie"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Movies"
+        ],
+        "summary": "Add a movie",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovieInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Movie created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Movie"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or invalid data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/movies/{movie_id}": {
+      "parameters": [
+        {
+          "name": "movie_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "Movies"
+        ],
+        "summary": "Movie details",
+        "responses": {
+          "200": {
+            "description": "The movie",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Movie"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Movie not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Movies"
+        ],
+        "summary": "Update a movie",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovieInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Movie updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Movie"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or invalid data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Movie not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Movies"
+        ],
+        "summary": "Delete a movie and its screenings",
+        "responses": {
+          "204": {
+            "description": "Movie deleted"
+          },
+          "404": {
+            "description": "Movie not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/movies/{movie_id}/screenings": {
+      "parameters": [
+        {
+          "name": "movie_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "Movies"
+        ],
+        "summary": "Screenings of one movie",
+        "responses": {
+          "200": {
+            "description": "Screenings of the movie",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Screening"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Movie not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/screenings": {
+      "get": {
+        "tags": [
+          "Screenings"
+        ],
+        "summary": "List all screenings",
+        "responses": {
+          "200": {
+            "description": "All screenings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Screening"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Screenings"
+        ],
+        "summary": "Add a screening",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreeningInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Screening created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Screening"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or invalid data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Movie not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/screenings/{screening_id}": {
+      "parameters": [
+        {
+          "name": "screening_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "Screenings"
+        ],
+        "summary": "Screening details (used by reservation-service and hall-seat-service)",
+        "responses": {
+          "200": {
+            "description": "The screening",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Screening"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Screening not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Screenings"
+        ],
+        "summary": "Update a screening (hall, time, price)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreeningUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Screening updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Screening"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or invalid data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Screening not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Screenings"
+        ],
+        "summary": "Delete a screening",
+        "responses": {
+          "204": {
+            "description": "Screening deleted"
+          },
+          "404": {
+            "description": "Screening not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Movie": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "example": 1
+          },
+          "title": {
+            "type": "string",
+            "example": "The Matrix"
+          },
+          "genre": {
+            "type": "string",
+            "nullable": true,
+            "example": "Sci-Fi"
+          },
+          "duration_min": {
+            "type": "integer",
+            "example": 136
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "example": "A hacker discovers the simulated nature of reality."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "MovieInput": {
+        "type": "object",
+        "required": [
+          "title",
+          "duration_min"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "example": "Dune"
+          },
+          "genre": {
+            "type": "string",
+            "example": "Sci-Fi"
+          },
+          "duration_min": {
+            "type": "integer",
+            "minimum": 1,
+            "example": 155
+          },
+          "description": {
+            "type": "string",
+            "example": "A story about a desert planet."
+          }
+        }
+      },
+      "Screening": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "example": 1
+          },
+          "movie_id": {
+            "type": "integer",
+            "example": 1
+          },
+          "movie_title": {
+            "type": "string",
+            "example": "The Matrix"
+          },
+          "hall_id": {
+            "type": "integer",
+            "example": 1
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-20T19:30:00+00:00"
+          },
+          "price": {
+            "type": "number",
+            "example": 8.5
+          }
+        }
+      },
+      "ScreeningInput": {
+        "type": "object",
+        "required": [
+          "movie_id",
+          "hall_id",
+          "starts_at"
+        ],
+        "properties": {
+          "movie_id": {
+            "type": "integer",
+            "example": 1
+          },
+          "hall_id": {
+            "type": "integer",
+            "example": 1
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-20T19:30:00"
+          },
+          "price": {
+            "type": "number",
+            "default": 8.5,
+            "example": 9.0
+          }
+        }
+      },
+      "ScreeningUpdate": {
+        "type": "object",
+        "required": [
+          "hall_id",
+          "starts_at"
+        ],
+        "properties": {
+          "hall_id": {
+            "type": "integer",
+            "example": 1
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-21T20:00:00"
+          },
+          "price": {
+            "type": "number",
+            "default": 8.5,
+            "example": 10.0
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "example": "Movie not found."
+          }
+        }
+      }
+    }
+  }
+}

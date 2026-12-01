@@ -1,0 +1,699 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "CineBook hall-seat-service",
+    "version": "1.0.0",
+    "description": "Halls, seats and temporary seat locks. Owner: Kristina. Database: halldb. Calls movie-service to find the hall of a screening."
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Service and database status",
+        "responses": {
+          "200": {
+            "description": "Service is up"
+          },
+          "503": {
+            "description": "Database is down"
+          }
+        }
+      }
+    },
+    "/halls": {
+      "get": {
+        "tags": [
+          "Halls"
+        ],
+        "summary": "List all halls",
+        "responses": {
+          "200": {
+            "description": "All halls",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Hall"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Halls"
+        ],
+        "summary": "Add a hall; its seats are created automatically (rows A, B, C ...)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HallInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Hall created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hall"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or invalid data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/halls/{hall_id}": {
+      "parameters": [
+        {
+          "name": "hall_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "Halls"
+        ],
+        "summary": "Hall with all its seats",
+        "responses": {
+          "200": {
+            "description": "The hall and its seats",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HallWithSeats"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Hall not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Halls"
+        ],
+        "summary": "Rename a hall",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "example": "Mala dvorana"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Hall updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hall"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Hall not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Halls"
+        ],
+        "summary": "Delete a hall with its seats and locks",
+        "responses": {
+          "204": {
+            "description": "Hall deleted"
+          },
+          "404": {
+            "description": "Hall not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/seats/{seat_id}": {
+      "parameters": [
+        {
+          "name": "seat_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer"
+          }
+        }
+      ],
+      "delete": {
+        "tags": [
+          "Seats"
+        ],
+        "summary": "Delete a seat (for example a broken seat)",
+        "responses": {
+          "204": {
+            "description": "Seat deleted"
+          },
+          "404": {
+            "description": "Seat not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/screenings/{screening_id}/seats": {
+      "parameters": [
+        {
+          "name": "screening_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "Seats"
+        ],
+        "summary": "Seats of a screening with status free, locked or occupied",
+        "responses": {
+          "200": {
+            "description": "Seat map for the screening",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeatMap"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Screening or hall not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "movie-service is not reachable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/seats/lock": {
+      "post": {
+        "tags": [
+          "Seat locks"
+        ],
+        "summary": "Lock seats for a screening for 5 minutes",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "screening_id",
+                  "seat_ids"
+                ],
+                "properties": {
+                  "screening_id": {
+                    "type": "integer",
+                    "example": 1
+                  },
+                  "seat_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "example": [
+                      5,
+                      6
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Seats locked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Lock"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid seats",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Screening not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Some seats are already locked or occupied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "movie-service is not reachable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/seats/confirm": {
+      "put": {
+        "tags": [
+          "Seat locks"
+        ],
+        "summary": "After payment: locked seats become occupied for good",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "screening_id",
+                  "seat_ids"
+                ],
+                "properties": {
+                  "screening_id": {
+                    "type": "integer",
+                    "example": 1
+                  },
+                  "seat_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "example": [
+                      5,
+                      6
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Seats occupied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "screening_id": {
+                      "type": "integer",
+                      "example": 1
+                    },
+                    "seat_ids": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer"
+                      },
+                      "example": [
+                        5,
+                        6
+                      ]
+                    },
+                    "status": {
+                      "type": "string",
+                      "example": "occupied"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Lock expired or does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/seats/release": {
+      "post": {
+        "tags": [
+          "Seat locks"
+        ],
+        "summary": "Release seats (cancel)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "screening_id",
+                  "seat_ids"
+                ],
+                "properties": {
+                  "screening_id": {
+                    "type": "integer",
+                    "example": 1
+                  },
+                  "seat_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "example": [
+                      5,
+                      6
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Seats released",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "screening_id": {
+                      "type": "integer",
+                      "example": 1
+                    },
+                    "released": {
+                      "type": "integer",
+                      "example": 2
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Hall": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "example": 1
+          },
+          "name": {
+            "type": "string",
+            "example": "Velika dvorana"
+          },
+          "rows": {
+            "type": "integer",
+            "example": 10
+          },
+          "seats_per_row": {
+            "type": "integer",
+            "example": 12
+          }
+        }
+      },
+      "HallInput": {
+        "type": "object",
+        "required": [
+          "name",
+          "rows",
+          "seats_per_row"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Mala dvorana"
+          },
+          "rows": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 26,
+            "example": 5
+          },
+          "seats_per_row": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "example": 8
+          }
+        }
+      },
+      "Seat": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "example": 5
+          },
+          "row": {
+            "type": "string",
+            "example": "A"
+          },
+          "number": {
+            "type": "integer",
+            "example": 5
+          }
+        }
+      },
+      "HallWithSeats": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Hall"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "seats": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Seat"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "SeatWithStatus": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Seat"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "free",
+                  "locked",
+                  "occupied"
+                ],
+                "example": "free"
+              }
+            }
+          }
+        ]
+      },
+      "SeatMap": {
+        "type": "object",
+        "properties": {
+          "screening_id": {
+            "type": "integer",
+            "example": 1
+          },
+          "hall": {
+            "$ref": "#/components/schemas/Hall"
+          },
+          "seats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeatWithStatus"
+            }
+          }
+        }
+      },
+      "Lock": {
+        "type": "object",
+        "properties": {
+          "lock_token": {
+            "type": "string",
+            "example": "3f9c2a7e1b4d5c6e7f8091a2b3c4d5e6"
+          },
+          "screening_id": {
+            "type": "integer",
+            "example": 1
+          },
+          "seat_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "example": [
+              5,
+              6
+            ]
+          },
+          "locked_until": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "example": "Movie not found."
+          }
+        }
+      }
+    }
+  }
+}
