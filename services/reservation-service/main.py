@@ -1,8 +1,9 @@
 import os
 
 import httpx
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 from sqlalchemy import create_engine, text
 
 DATABASE_URL = os.getenv(
@@ -21,10 +22,35 @@ app = FastAPI(title="CineBook reservation-service", version="0.1.0")
 SERVICE_NAME = "reservation-service"
 OWNER = "Bor"
 
+RES_COLUMNS = "id, user_id, screening_id, seat_ids, status, total_price, created_at"
 
-def not_implemented() -> JSONResponse:
-    return JSONResponse(
-        status_code=501, content={"error": "not implemented yet", "owner": OWNER}
+
+class CreateReservationRequest(BaseModel):
+    user_id: int = Field(default=1, json_schema_extra={"example": 1})
+    screening_id: int = Field(default=1, json_schema_extra={"example": 1})
+    seat_ids: list[int] = Field(
+        default=[1], json_schema_extra={"example": [5, 6]}
+    )
+
+
+class UpdateReservationRequest(BaseModel):
+    screening_id: int | None = Field(
+        default=None, json_schema_extra={"example": 2}
+    )
+    seat_ids: list[int] | None = Field(
+        default=None, json_schema_extra={"example": [7, 8]}
+    )
+
+
+class Reservation(BaseModel):
+    id: int = Field(json_schema_extra={"example": 1})
+    user_id: int = Field(json_schema_extra={"example": 1})
+    screening_id: int = Field(json_schema_extra={"example": 1})
+    seat_ids: list[int] = Field(json_schema_extra={"example": [5, 6]})
+    status: str = Field(json_schema_extra={"example": "pending"})
+    total_price: float = Field(json_schema_extra={"example": 17.0})
+    created_at: str = Field(
+        json_schema_extra={"example": "2026-01-15T10:30:00+01:00"}
     )
 
 
@@ -58,6 +84,15 @@ def lock_seats(payload: dict) -> httpx.Response:
     )
 
 
+def confirm_seats(payload: dict) -> httpx.Response:
+    return _upstream(
+        "PUT",
+        f"{HALL_SEAT_SERVICE_URL}/seats/confirm",
+        "hall-seat-service",
+        json=payload,
+    )
+
+
 def release_seats(payload: dict) -> httpx.Response:
     return _upstream(
         "POST",
@@ -65,6 +100,35 @@ def release_seats(payload: dict) -> httpx.Response:
         "hall-seat-service",
         json=payload,
     )
+
+
+def check_upstream(resp: httpx.Response, service: str) -> dict:
+    if resp.status_code >= 400:
+        try:
+            detail = resp.json().get("error", f"{service} returned an error")
+        except Exception:
+            detail = f"{service} returned an error"
+        raise HTTPException(status_code=resp.status_code, detail=detail)
+    return resp.json()
+
+
+def reservation_to_dict(row) -> dict:
+    return {
+        "id": row.id,
+        "user_id": row.user_id,
+        "screening_id": row.screening_id,
+        "seat_ids": list(row.seat_ids),
+        "status": row.status,
+        "total_price": float(row.total_price),
+        "created_at": row.created_at.isoformat(),
+    }
+
+
+def find_reservation(conn, reservation_id):
+    return conn.execute(
+        text(f"SELECT {RES_COLUMNS} FROM reservations WHERE id = :id"),
+        {"id": reservation_id},
+    ).first()
 
 
 @app.get("/health")
@@ -80,49 +144,248 @@ def health():
         )
 
 
-# TODO(Bor): call verify_user, get_screening, lock_seats, then save to Reservation DB
-@app.post("/reservations")
-async def create_reservation(request: Request):
-    try:
-        body = await request.json()
-    except Exception:
-        body = {}
-    if not isinstance(body, dict):
-        body = {}
-    user_id = body.get("user_id", 1)
-    screening_id = body.get("screening_id", 1)
-    seat_ids = body.get("seat_ids", [1])
-    verify_user(user_id)
-    get_screening(screening_id)
-    lock_seats({"screening_id": screening_id, "seat_ids": seat_ids})
-    return not_implemented()
+@app.post(
+    "/reservations",
+    status_code=201,
+    responses={
+        201: {
+            "description": "Reservation created; seats are locked for 5 minutes",
+            "content": {
+                "application/json": {
+                    "example": {
+                        "id": 1,
+                        "user_id": 1,
+                        "screening_id": 1,
+                        "seat_ids": [5, 6],
+                        "status": "pending",
+                        "total_price": 17.0,
+                        "created_at": "2026-01-15T10:30:00+01:00",
+                        "lock_token": "3f9c2a7e1b4d5c6e7f8091a2b3c4d5e6",
+                    }
+                }
+            },
+        },
+        400: {
+            "description": "No seats chosen",
+            "content": {
+                "application/json": {
+                    "example": {"detail": "Choose at least one seat."}
+                }
+            },
+        },
+        404: {
+            "description": "User or screening not found",
+            "content": {
+                "application/json": {"example": {"detail": "User not found."}}
+            },
+        },
+        409: {
+            "description": "Seats already locked or occupied",
+            "content": {
+                "application/json": {
+                    "example": {
+                        "detail": "Some seats are already locked or occupied."
+                    }
+                }
+            },
+        },
+        503: {
+            "description": "An upstream service is not reachable",
+            "content": {
+                "application/json": {
+                    "example": {
+                        "detail": "upstream hall-seat-service not implemented yet"
+                    }
+                }
+            },
+        },
+    },
+)
+def create_reservation(body: CreateReservationRequest):
+    seat_ids = sorted(set(body.seat_ids))
+    if not seat_ids:
+        raise HTTPException(status_code=400, detail="Choose at least one seat.")
+
+    check_upstream(verify_user(body.user_id), "user-service")
+    screening = check_upstream(get_screening(body.screening_id), "movie-service")
+    lock = check_upstream(
+        lock_seats({"screening_id": body.screening_id, "seat_ids": seat_ids}),
+        "hall-seat-service",
+    )
+
+    price = float(screening.get("price", 0))
+    total_price = round(price * len(seat_ids), 2)
+    with engine.begin() as conn:
+        row = conn.execute(
+            text(
+                "INSERT INTO reservations (user_id, screening_id, seat_ids, status, total_price) "
+                "VALUES (:user_id, :screening_id, :seat_ids, 'pending', :total_price) "
+                f"RETURNING {RES_COLUMNS}"
+            ),
+            {
+                "user_id": body.user_id,
+                "screening_id": body.screening_id,
+                "seat_ids": seat_ids,
+                "total_price": total_price,
+            },
+        ).first()
+    result = reservation_to_dict(row)
+    result["lock_token"] = lock.get("lock_token")
+    return result
 
 
-# TODO(Bor): simulated payment, set status to paid
-@app.post("/reservations/{reservation_id}/pay")
+@app.post(
+    "/reservations/{reservation_id}/pay",
+    response_model=Reservation,
+    responses={
+        404: {
+            "description": "Reservation not found",
+            "content": {
+                "application/json": {
+                    "example": {"detail": "Reservation not found."}
+                }
+            },
+        },
+        409: {
+            "description": "Already paid or lock expired",
+            "content": {
+                "application/json": {
+                    "example": {"detail": "Reservation is already paid."}
+                }
+            },
+        },
+    },
+)
 def pay_reservation(reservation_id: int):
-    return not_implemented()
+    with engine.begin() as conn:
+        row = find_reservation(conn, reservation_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="Reservation not found.")
+        if row.status == "paid":
+            raise HTTPException(status_code=409, detail="Reservation is already paid.")
+        check_upstream(
+            confirm_seats(
+                {"screening_id": row.screening_id, "seat_ids": list(row.seat_ids)}
+            ),
+            "hall-seat-service",
+        )
+        row = conn.execute(
+            text(
+                "UPDATE reservations SET status = 'paid' "
+                f"WHERE id = :id RETURNING {RES_COLUMNS}"
+            ),
+            {"id": reservation_id},
+        ).first()
+    return reservation_to_dict(row)
 
 
-# TODO(Bor): current user's reservations
-@app.get("/reservations/me")
-def my_reservations():
-    return not_implemented()
+@app.get("/reservations/me", response_model=list[Reservation])
+def my_reservations(user_id: int = 1):
+    with engine.connect() as conn:
+        rows = conn.execute(
+            text(
+                f"SELECT {RES_COLUMNS} FROM reservations "
+                "WHERE user_id = :user_id ORDER BY id"
+            ),
+            {"user_id": user_id},
+        )
+        return [reservation_to_dict(row) for row in rows]
 
 
-# TODO(Bor): fetch one reservation
-@app.get("/reservations/{reservation_id}")
+@app.get(
+    "/reservations/{reservation_id}",
+    response_model=Reservation,
+    responses={
+        404: {
+            "description": "Reservation not found",
+            "content": {
+                "application/json": {
+                    "example": {"detail": "Reservation not found."}
+                }
+            },
+        }
+    },
+)
 def get_reservation(reservation_id: int):
-    return not_implemented()
+    with engine.connect() as conn:
+        row = find_reservation(conn, reservation_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Reservation not found.")
+    return reservation_to_dict(row)
 
 
-# TODO(Bor): update a reservation (e.g. seats)
-@app.put("/reservations/{reservation_id}")
-def update_reservation(reservation_id: int):
-    return not_implemented()
+@app.put(
+    "/reservations/{reservation_id}",
+    response_model=Reservation,
+    responses={
+        400: {
+            "description": "No seats chosen",
+            "content": {
+                "application/json": {
+                    "example": {"detail": "Choose at least one seat."}
+                }
+            },
+        },
+        404: {
+            "description": "Reservation not found",
+            "content": {
+                "application/json": {
+                    "example": {"detail": "Reservation not found."}
+                }
+            },
+        },
+    },
+)
+def update_reservation(reservation_id: int, body: UpdateReservationRequest):
+    changes = body.model_dump(exclude_unset=True)
+    with engine.begin() as conn:
+        row = find_reservation(conn, reservation_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="Reservation not found.")
+        new_screening_id = changes.get("screening_id", row.screening_id)
+        new_seat_ids = changes.get("seat_ids", list(row.seat_ids))
+        if "seat_ids" in changes and not new_seat_ids:
+            raise HTTPException(status_code=400, detail="Choose at least one seat.")
+        row = conn.execute(
+            text(
+                "UPDATE reservations SET screening_id = :screening_id, "
+                f"seat_ids = :seat_ids WHERE id = :id RETURNING {RES_COLUMNS}"
+            ),
+            {
+                "screening_id": new_screening_id,
+                "seat_ids": new_seat_ids,
+                "id": reservation_id,
+            },
+        ).first()
+    return reservation_to_dict(row)
 
 
-# TODO(Bor): cancel reservation, release_seats
-@app.delete("/reservations/{reservation_id}")
+@app.delete(
+    "/reservations/{reservation_id}",
+    status_code=204,
+    responses={
+        404: {
+            "description": "Reservation not found",
+            "content": {
+                "application/json": {
+                    "example": {"detail": "Reservation not found."}
+                }
+            },
+        }
+    },
+)
 def cancel_reservation(reservation_id: int):
-    return not_implemented()
+    with engine.begin() as conn:
+        row = find_reservation(conn, reservation_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="Reservation not found.")
+        try:
+            release_seats(
+                {"screening_id": row.screening_id, "seat_ids": list(row.seat_ids)}
+            )
+        except HTTPException:
+            pass
+        conn.execute(
+            text("DELETE FROM reservations WHERE id = :id"), {"id": reservation_id}
+        )
+    return None
