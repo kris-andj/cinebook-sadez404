@@ -3,7 +3,7 @@
   "info": {
     "title": "CineBook hall-seat-service",
     "version": "1.0.0",
-    "description": "Halls, seats and temporary seat locks. Owner: Kristina. Database: halldb. Calls movie-service to find the hall of a screening."
+        "description": "Movies and screenings. Owner: Kristina."
   },
   "paths": {
     "/health": {
@@ -11,7 +11,7 @@
         "tags": [
           "Health"
         ],
-        "summary": "Service and database status",
+        "summary": "Health check",
         "responses": {
           "200": {
             "description": "Service is up"
@@ -27,7 +27,7 @@
         "tags": [
           "Halls"
         ],
-        "summary": "List all halls",
+        "summary": "All halls",
         "responses": {
           "200": {
             "description": "All halls",
@@ -48,7 +48,7 @@
         "tags": [
           "Halls"
         ],
-        "summary": "Add a hall; its seats are created automatically (rows A, B, C ...)",
+        "summary": "Add hall with seats",
         "requestBody": {
           "required": true,
           "content": {
@@ -79,8 +79,26 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Missing, invalid or expired token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Token has expired. Please log in again."
+                }
+              }
+            }
           }
-        }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       }
     },
     "/halls/{hall_id}": {
@@ -98,7 +116,7 @@
         "tags": [
           "Halls"
         ],
-        "summary": "Hall with all its seats",
+        "summary": "One hall with seats",
         "responses": {
           "200": {
             "description": "The hall and its seats",
@@ -126,7 +144,7 @@
         "tags": [
           "Halls"
         ],
-        "summary": "Rename a hall",
+        "summary": "Rename hall",
         "requestBody": {
           "required": true,
           "content": {
@@ -167,26 +185,18 @@
               }
             }
           },
-          "404": {
-            "description": "Hall not found",
+          "401": {
+            "description": "Missing, invalid or expired token",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Token has expired. Please log in again."
                 }
               }
             }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "Halls"
-        ],
-        "summary": "Delete a hall with its seats and locks",
-        "responses": {
-          "204": {
-            "description": "Hall deleted"
           },
           "404": {
             "description": "Hall not found",
@@ -198,7 +208,51 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Halls"
+        ],
+        "summary": "Delete hall",
+        "responses": {
+          "204": {
+            "description": "Hall deleted"
+          },
+          "401": {
+            "description": "Missing, invalid or expired token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Token has expired. Please log in again."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Hall not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       }
     },
     "/seats/{seat_id}": {
@@ -216,10 +270,23 @@
         "tags": [
           "Seats"
         ],
-        "summary": "Delete a seat (for example a broken seat)",
+        "summary": "Delete seat",
         "responses": {
           "204": {
             "description": "Seat deleted"
+          },
+          "401": {
+            "description": "Missing, invalid or expired token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Token has expired. Please log in again."
+                }
+              }
+            }
           },
           "404": {
             "description": "Seat not found",
@@ -231,7 +298,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       }
     },
     "/screenings/{screening_id}/seats": {
@@ -249,7 +321,7 @@
         "tags": [
           "Seats"
         ],
-        "summary": "Seats of a screening with status free, locked or occupied",
+        "summary": "Seats of a screening",
         "responses": {
           "200": {
             "description": "Seat map for the screening",
@@ -289,7 +361,7 @@
         "tags": [
           "Seat locks"
         ],
-        "summary": "Lock seats for a screening for 5 minutes",
+        "summary": "Lock seats (5 min)",
         "requestBody": {
           "required": true,
           "content": {
@@ -341,6 +413,19 @@
               }
             }
           },
+          "401": {
+            "description": "Missing, invalid or expired token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Token has expired. Please log in again."
+                }
+              }
+            }
+          },
           "404": {
             "description": "Screening not found",
             "content": {
@@ -371,7 +456,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       }
     },
     "/seats/confirm": {
@@ -379,7 +469,7 @@
         "tags": [
           "Seat locks"
         ],
-        "summary": "After payment: locked seats become occupied for good",
+        "summary": "Confirm seats after payment",
         "requestBody": {
           "required": true,
           "content": {
@@ -435,6 +525,10 @@
                     "status": {
                       "type": "string",
                       "example": "occupied"
+                    },
+                    "user_id": {
+                      "type": "string",
+                      "example": "3"
                     }
                   }
                 }
@@ -451,6 +545,19 @@
               }
             }
           },
+          "401": {
+            "description": "Missing, invalid or expired token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Token has expired. Please log in again."
+                }
+              }
+            }
+          },
           "409": {
             "description": "Lock expired or does not exist",
             "content": {
@@ -461,7 +568,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       }
     },
     "/seats/release": {
@@ -469,7 +581,7 @@
         "tags": [
           "Seat locks"
         ],
-        "summary": "Release seats (cancel)",
+        "summary": "Release seats",
         "requestBody": {
           "required": true,
           "content": {
@@ -530,8 +642,26 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Missing, invalid or expired token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Token has expired. Please log in again."
+                }
+              }
+            }
           }
-        }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       }
     }
   },
@@ -665,6 +795,11 @@
             "type": "string",
             "example": "3f9c2a7e1b4d5c6e7f8091a2b3c4d5e6"
           },
+          "user_id": {
+            "type": "string",
+            "example": "3",
+            "description": "Who locked the seats (sub from the JWT)"
+          },
           "screening_id": {
             "type": "integer",
             "example": 1
@@ -693,6 +828,13 @@
             "example": "Movie not found."
           }
         }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
       }
     }
   }
