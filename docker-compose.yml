@@ -79,6 +79,7 @@ services:
     build: ./services/movie-service
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-cinebook}:${POSTGRES_PASSWORD:-cinebook-dev}@movie-db:5432/moviedb
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-change-me}
     ports:
       - "8003:8000"
     depends_on:
@@ -106,6 +107,7 @@ services:
     build: ./services/hall-seat-service
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-cinebook}:${POSTGRES_PASSWORD:-cinebook-dev}@hall-seat-db:5432/halldb
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-change-me}
     ports:
       - "8004:8000"
     depends_on:
