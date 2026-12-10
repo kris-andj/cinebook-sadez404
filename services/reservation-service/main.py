@@ -1,7 +1,8 @@
 import os
 
 import httpx
-from fastapi import FastAPI, HTTPException
+import jwt
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import create_engine, text
@@ -13,6 +14,8 @@ DATABASE_URL = os.getenv(
 USER_SERVICE_URL = os.getenv("USER_SERVICE_URL", "http://localhost:8001")
 MOVIE_SERVICE_URL = os.getenv("MOVIE_SERVICE_URL", "http://localhost:8003")
 HALL_SEAT_SERVICE_URL = os.getenv("HALL_SEAT_SERVICE_URL", "http://localhost:8004")
+JWT_SECRET = os.getenv("JWT_SECRET", "dev-secret-change-me")
+JWT_ALGORITHM = "HS256"
 
 engine = create_engine(DATABASE_URL, pool_pre_ping=True)
 http = httpx.Client(timeout=2.0)
@@ -54,6 +57,28 @@ class Reservation(BaseModel):
     )
 
 
+def require_token(authorization: str = Header(default="")) -> str:
+    if not authorization.startswith("Bearer "):
+        raise HTTPException(
+            status_code=401,
+            detail="Missing token. Send the header Authorization: Bearer <token>.",
+        )
+    try:
+        jwt.decode(
+            authorization[7:],
+            JWT_SECRET,
+            algorithms=[JWT_ALGORITHM],
+            options={"require": ["sub"]},
+        )
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(
+            status_code=401, detail="Token has expired. Please log in again."
+        )
+    except jwt.InvalidTokenError:
+        raise HTTPException(status_code=401, detail="Invalid token.")
+    return authorization
+
+
 def _upstream(method: str, url: str, service: str, **kwargs) -> httpx.Response:
     try:
         resp = http.request(method, url, **kwargs)
@@ -78,27 +103,33 @@ def get_screening(screening_id: int) -> httpx.Response:
     )
 
 
-def lock_seats(payload: dict) -> httpx.Response:
+def lock_seats(payload: dict, authorization: str) -> httpx.Response:
     return _upstream(
-        "POST", f"{HALL_SEAT_SERVICE_URL}/seats/lock", "hall-seat-service", json=payload
+        "POST",
+        f"{HALL_SEAT_SERVICE_URL}/seats/lock",
+        "hall-seat-service",
+        json=payload,
+        headers={"Authorization": authorization},
     )
 
 
-def confirm_seats(payload: dict) -> httpx.Response:
+def confirm_seats(payload: dict, authorization: str) -> httpx.Response:
     return _upstream(
         "PUT",
         f"{HALL_SEAT_SERVICE_URL}/seats/confirm",
         "hall-seat-service",
         json=payload,
+        headers={"Authorization": authorization},
     )
 
 
-def release_seats(payload: dict) -> httpx.Response:
+def release_seats(payload: dict, authorization: str) -> httpx.Response:
     return _upstream(
         "POST",
         f"{HALL_SEAT_SERVICE_URL}/seats/release",
         "hall-seat-service",
         json=payload,
+        headers={"Authorization": authorization},
     )
 
 
@@ -173,6 +204,12 @@ def health():
                 }
             },
         },
+        401: {
+            "description": "Missing or invalid token",
+            "content": {
+                "application/json": {"example": {"detail": "Invalid token."}}
+            },
+        },
         404: {
             "description": "User or screening not found",
             "content": {
@@ -201,7 +238,9 @@ def health():
         },
     },
 )
-def create_reservation(body: CreateReservationRequest):
+def create_reservation(
+    body: CreateReservationRequest, authorization: str = Depends(require_token)
+):
     seat_ids = sorted(set(body.seat_ids))
     if not seat_ids:
         raise HTTPException(status_code=400, detail="Choose at least one seat.")
@@ -209,7 +248,9 @@ def create_reservation(body: CreateReservationRequest):
     check_upstream(verify_user(body.user_id), "user-service")
     screening = check_upstream(get_screening(body.screening_id), "movie-service")
     lock = check_upstream(
-        lock_seats({"screening_id": body.screening_id, "seat_ids": seat_ids}),
+        lock_seats(
+            {"screening_id": body.screening_id, "seat_ids": seat_ids}, authorization
+        ),
         "hall-seat-service",
     )
 
@@ -238,6 +279,12 @@ def create_reservation(body: CreateReservationRequest):
     "/reservations/{reservation_id}/pay",
     response_model=Reservation,
     responses={
+        401: {
+            "description": "Missing or invalid token",
+            "content": {
+                "application/json": {"example": {"detail": "Invalid token."}}
+            },
+        },
         404: {
             "description": "Reservation not found",
             "content": {
@@ -256,7 +303,9 @@ def create_reservation(body: CreateReservationRequest):
         },
     },
 )
-def pay_reservation(reservation_id: int):
+def pay_reservation(
+    reservation_id: int, authorization: str = Depends(require_token)
+):
     with engine.begin() as conn:
         row = find_reservation(conn, reservation_id)
         if row is None:
@@ -265,7 +314,8 @@ def pay_reservation(reservation_id: int):
             raise HTTPException(status_code=409, detail="Reservation is already paid.")
         check_upstream(
             confirm_seats(
-                {"screening_id": row.screening_id, "seat_ids": list(row.seat_ids)}
+                {"screening_id": row.screening_id, "seat_ids": list(row.seat_ids)},
+                authorization,
             ),
             "hall-seat-service",
         )
@@ -326,6 +376,12 @@ def get_reservation(reservation_id: int):
                 }
             },
         },
+        401: {
+            "description": "Missing or invalid token",
+            "content": {
+                "application/json": {"example": {"detail": "Invalid token."}}
+            },
+        },
         404: {
             "description": "Reservation not found",
             "content": {
@@ -336,7 +392,11 @@ def get_reservation(reservation_id: int):
         },
     },
 )
-def update_reservation(reservation_id: int, body: UpdateReservationRequest):
+def update_reservation(
+    reservation_id: int,
+    body: UpdateReservationRequest,
+    authorization: str = Depends(require_token),
+):
     changes = body.model_dump(exclude_unset=True)
     with engine.begin() as conn:
         row = find_reservation(conn, reservation_id)
@@ -364,6 +424,12 @@ def update_reservation(reservation_id: int, body: UpdateReservationRequest):
     "/reservations/{reservation_id}",
     status_code=204,
     responses={
+        401: {
+            "description": "Missing or invalid token",
+            "content": {
+                "application/json": {"example": {"detail": "Invalid token."}}
+            },
+        },
         404: {
             "description": "Reservation not found",
             "content": {
@@ -374,14 +440,17 @@ def update_reservation(reservation_id: int, body: UpdateReservationRequest):
         }
     },
 )
-def cancel_reservation(reservation_id: int):
+def cancel_reservation(
+    reservation_id: int, authorization: str = Depends(require_token)
+):
     with engine.begin() as conn:
         row = find_reservation(conn, reservation_id)
         if row is None:
             raise HTTPException(status_code=404, detail="Reservation not found.")
         try:
             release_seats(
-                {"screening_id": row.screening_id, "seat_ids": list(row.seat_ids)}
+                {"screening_id": row.screening_id, "seat_ids": list(row.seat_ids)},
+                authorization,
             )
         except HTTPException:
             pass

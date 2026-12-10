@@ -22,6 +22,7 @@ services:
     build: ./services/user-service
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-cinebook}:${POSTGRES_PASSWORD:-cinebook-dev}@user-db:5432/userdb
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-change-me}
     ports:
       - "8001:8000"
     depends_on:
@@ -52,6 +53,7 @@ services:
       USER_SERVICE_URL: http://user-service:8000
       MOVIE_SERVICE_URL: http://movie-service:8000
       HALL_SEAT_SERVICE_URL: http://hall-seat-service:8000
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-change-me}
     ports:
       - "8002:8000"
     depends_on:
