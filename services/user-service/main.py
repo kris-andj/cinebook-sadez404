@@ -1,9 +1,10 @@
 import hashlib
 import os
 import secrets
+from datetime import datetime, timedelta, timezone
 
 import jwt
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import create_engine, text
@@ -15,6 +16,7 @@ DATABASE_URL = os.getenv(
 )
 JWT_SECRET = os.getenv("JWT_SECRET", "dev-secret-change-me")
 JWT_ALGORITHM = "HS256"
+JWT_EXPIRES_IN = timedelta(hours=1)
 
 engine = create_engine(DATABASE_URL, pool_pre_ping=True)
 
@@ -67,6 +69,28 @@ class Token(BaseModel):
         }
     )
     token_type: str = Field(json_schema_extra={"example": "bearer"})
+
+
+def require_token(authorization: str = Header(default="")) -> dict:
+    if not authorization.startswith("Bearer "):
+        raise HTTPException(
+            status_code=401,
+            detail="Missing token. Send the header Authorization: Bearer <token>.",
+        )
+    try:
+        payload = jwt.decode(
+            authorization[7:],
+            JWT_SECRET,
+            algorithms=[JWT_ALGORITHM],
+            options={"require": ["sub"]},
+        )
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(
+            status_code=401, detail="Token has expired. Please log in again."
+        )
+    except jwt.InvalidTokenError:
+        raise HTTPException(status_code=401, detail="Invalid token.")
+    return payload
 
 
 def hash_password(password: str) -> str:
@@ -170,8 +194,17 @@ def login(body: LoginRequest):
         ).first()
     if row is None or not check_password(body.password, row.password_hash):
         raise HTTPException(status_code=401, detail="Wrong email or password.")
+    now = datetime.now(timezone.utc)
     token = jwt.encode(
-        {"sub": str(row.id), "email": row.email}, JWT_SECRET, algorithm=JWT_ALGORITHM
+        {
+            "sub": str(row.id),
+            "email": row.email,
+            "name": row.full_name,
+            "iat": now,
+            "exp": now + JWT_EXPIRES_IN,
+        },
+        JWT_SECRET,
+        algorithm=JWT_ALGORITHM,
     )
     return {"access_token": token, "token_type": "bearer"}
 
@@ -207,6 +240,12 @@ def get_user(user_id: int):
     "/users/{user_id}",
     response_model=User,
     responses={
+        401: {
+            "description": "Missing or invalid token",
+            "content": {
+                "application/json": {"example": {"detail": "Invalid token."}}
+            },
+        },
         404: {
             "description": "User not found",
             "content": {
@@ -223,7 +262,9 @@ def get_user(user_id: int):
         },
     },
 )
-def update_user(user_id: int, body: UpdateUserRequest):
+def update_user(
+    user_id: int, body: UpdateUserRequest, token: dict = Depends(require_token)
+):
     changes = body.model_dump(exclude_unset=True)
     try:
         with engine.begin() as conn:
@@ -258,6 +299,12 @@ def update_user(user_id: int, body: UpdateUserRequest):
     "/users/{user_id}",
     status_code=204,
     responses={
+        401: {
+            "description": "Missing or invalid token",
+            "content": {
+                "application/json": {"example": {"detail": "Invalid token."}}
+            },
+        },
         404: {
             "description": "User not found",
             "content": {
@@ -266,7 +313,7 @@ def update_user(user_id: int, body: UpdateUserRequest):
         }
     },
 )
-def delete_user(user_id: int):
+def delete_user(user_id: int, token: dict = Depends(require_token)):
     with engine.begin() as conn:
         deleted = conn.execute(
             text("DELETE FROM users WHERE id = :id"), {"id": user_id}

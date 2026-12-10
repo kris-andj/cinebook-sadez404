@@ -3,9 +3,11 @@ import os
 import secrets
 import urllib.error
 import urllib.request
+from functools import wraps
 from pathlib import Path
 
-from flask import Flask, abort, jsonify, request
+import jwt
+from flask import Flask, abort, g, jsonify, request
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import IntegrityError
 from werkzeug.exceptions import HTTPException
@@ -19,7 +21,11 @@ LOCK_MINUTES = 5
 
 engine = create_engine(DATABASE_URL, pool_pre_ping=True, pool_size=5)
 
+JWT_SECRET = os.getenv("JWT_SECRET", "dev-secret-change-me")
+JWT_ALGORITHM = "HS256"
+
 app = Flask(__name__)
+app.logger.setLevel("INFO")
 
 SERVICE_NAME = "hall-seat-service"
 OWNER = "Kristina"
@@ -45,6 +51,33 @@ HALL_COLUMNS = "id, name, rows, seats_per_row"
 @app.errorhandler(HTTPException)
 def handle_error(e):
     return jsonify({"error": e.description}), e.code
+
+
+def require_token(view):
+    @wraps(view)
+    def wrapper(*args, **kwargs):
+        header = request.headers.get("Authorization", "")
+        if not header.startswith("Bearer "):
+            abort(401, "Missing token. Send the header Authorization: Bearer <token>.")
+        try:
+            payload = jwt.decode(
+                header[7:],
+                JWT_SECRET,
+                algorithms=[JWT_ALGORITHM],
+                options={"require": ["sub"]},
+            )
+        except jwt.ExpiredSignatureError:
+            abort(401, "Token has expired. Please log in again.")
+        except jwt.InvalidTokenError:
+            abort(401, "Invalid token.")
+        g.user_id = payload["sub"]
+        g.user_name = payload.get("name")
+        app.logger.info(
+            "user %s (%s): %s %s", g.user_id, g.user_name, request.method, request.path
+        )
+        return view(*args, **kwargs)
+
+    return wrapper
 
 
 def hall_to_dict(row):
@@ -158,6 +191,7 @@ def get_hall(hall_id):
 
 
 @app.post("/halls")
+@require_token
 def add_hall():
     data = read_body("name", "rows", "seats_per_row")
     params = {
@@ -186,6 +220,7 @@ def add_hall():
 
 
 @app.put("/halls/<int:hall_id>")
+@require_token
 def update_hall(hall_id):
     data = read_body("name")
     with engine.begin() as conn:
@@ -199,6 +234,7 @@ def update_hall(hall_id):
 
 
 @app.delete("/halls/<int:hall_id>")
+@require_token
 def delete_hall(hall_id):
     with engine.begin() as conn:
         deleted = conn.execute(
@@ -210,6 +246,7 @@ def delete_hall(hall_id):
 
 
 @app.delete("/seats/<int:seat_id>")
+@require_token
 def delete_seat(seat_id):
     with engine.begin() as conn:
         deleted = conn.execute(
@@ -243,6 +280,7 @@ def screening_seats(screening_id):
 
 
 @app.post("/seats/lock")
+@require_token
 def lock_seats():
     screening_id, seat_ids = read_seat_request()
     if not seat_ids:
@@ -284,6 +322,7 @@ def lock_seats():
         jsonify(
             {
                 "lock_token": lock_token,
+                "user_id": g.user_id,
                 "screening_id": screening_id,
                 "seat_ids": seat_ids,
                 "locked_until": locked_until.isoformat(),
@@ -294,6 +333,7 @@ def lock_seats():
 
 
 @app.put("/seats/confirm")
+@require_token
 def confirm_seats():
     screening_id, seat_ids = read_seat_request()
     with engine.begin() as conn:
@@ -308,11 +348,17 @@ def confirm_seats():
         if confirmed != len(seat_ids):
             abort(409, "The lock has expired or does not exist for some seats.")
     return jsonify(
-        {"screening_id": screening_id, "seat_ids": seat_ids, "status": "occupied"}
+        {
+            "screening_id": screening_id,
+            "seat_ids": seat_ids,
+            "status": "occupied",
+            "user_id": g.user_id,
+        }
     )
 
 
 @app.post("/seats/release")
+@require_token
 def release_seats():
     screening_id, seat_ids = read_seat_request()
     with engine.begin() as conn:

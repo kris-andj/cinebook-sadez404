@@ -3,7 +3,7 @@
   "info": {
     "title": "CineBook movie-service",
     "version": "1.0.0",
-    "description": "Movies and screenings. Owner: Kristina. Database: moviedb."
+        "description": "Halls, seats and seat locks. Owner: Kristina."
   },
   "paths": {
     "/health": {
@@ -11,7 +11,7 @@
         "tags": [
           "Health"
         ],
-        "summary": "Service and database status",
+        "summary": "Health check",
         "responses": {
           "200": {
             "description": "Service is up"
@@ -27,7 +27,7 @@
         "tags": [
           "Movies"
         ],
-        "summary": "List all movies",
+        "summary": "All movies",
         "responses": {
           "200": {
             "description": "All movies",
@@ -48,7 +48,7 @@
         "tags": [
           "Movies"
         ],
-        "summary": "Add a movie",
+        "summary": "Add movie",
         "requestBody": {
           "required": true,
           "content": {
@@ -79,8 +79,26 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Missing, invalid or expired token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Token has expired. Please log in again."
+                }
+              }
+            }
           }
-        }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       }
     },
     "/movies/{movie_id}": {
@@ -98,7 +116,7 @@
         "tags": [
           "Movies"
         ],
-        "summary": "Movie details",
+        "summary": "One movie",
         "responses": {
           "200": {
             "description": "The movie",
@@ -126,7 +144,7 @@
         "tags": [
           "Movies"
         ],
-        "summary": "Update a movie",
+        "summary": "Update movie",
         "requestBody": {
           "required": true,
           "content": {
@@ -158,26 +176,18 @@
               }
             }
           },
-          "404": {
-            "description": "Movie not found",
+          "401": {
+            "description": "Missing, invalid or expired token",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Token has expired. Please log in again."
                 }
               }
             }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "Movies"
-        ],
-        "summary": "Delete a movie and its screenings",
-        "responses": {
-          "204": {
-            "description": "Movie deleted"
           },
           "404": {
             "description": "Movie not found",
@@ -189,7 +199,51 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Movies"
+        ],
+        "summary": "Delete movie",
+        "responses": {
+          "204": {
+            "description": "Movie deleted"
+          },
+          "401": {
+            "description": "Missing, invalid or expired token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Token has expired. Please log in again."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Movie not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       }
     },
     "/movies/{movie_id}/screenings": {
@@ -207,7 +261,7 @@
         "tags": [
           "Movies"
         ],
-        "summary": "Screenings of one movie",
+        "summary": "Screenings of a movie",
         "responses": {
           "200": {
             "description": "Screenings of the movie",
@@ -240,7 +294,7 @@
         "tags": [
           "Screenings"
         ],
-        "summary": "List all screenings",
+        "summary": "All screenings",
         "responses": {
           "200": {
             "description": "All screenings",
@@ -261,7 +315,7 @@
         "tags": [
           "Screenings"
         ],
-        "summary": "Add a screening",
+        "summary": "Add screening",
         "requestBody": {
           "required": true,
           "content": {
@@ -293,6 +347,19 @@
               }
             }
           },
+          "401": {
+            "description": "Missing, invalid or expired token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Token has expired. Please log in again."
+                }
+              }
+            }
+          },
           "404": {
             "description": "Movie not found",
             "content": {
@@ -303,7 +370,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       }
     },
     "/screenings/{screening_id}": {
@@ -321,7 +393,7 @@
         "tags": [
           "Screenings"
         ],
-        "summary": "Screening details (used by reservation-service and hall-seat-service)",
+        "summary": "One screening",
         "responses": {
           "200": {
             "description": "The screening",
@@ -349,7 +421,7 @@
         "tags": [
           "Screenings"
         ],
-        "summary": "Update a screening (hall, time, price)",
+        "summary": "Update screening",
         "requestBody": {
           "required": true,
           "content": {
@@ -381,26 +453,18 @@
               }
             }
           },
-          "404": {
-            "description": "Screening not found",
+          "401": {
+            "description": "Missing, invalid or expired token",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Token has expired. Please log in again."
                 }
               }
             }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "Screenings"
-        ],
-        "summary": "Delete a screening",
-        "responses": {
-          "204": {
-            "description": "Screening deleted"
           },
           "404": {
             "description": "Screening not found",
@@ -412,7 +476,51 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Screenings"
+        ],
+        "summary": "Delete screening",
+        "responses": {
+          "204": {
+            "description": "Screening deleted"
+          },
+          "401": {
+            "description": "Missing, invalid or expired token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Token has expired. Please log in again."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Screening not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       }
     }
   },
@@ -564,6 +672,13 @@
             "example": "Movie not found."
           }
         }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
       }
     }
   }

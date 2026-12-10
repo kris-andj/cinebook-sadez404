@@ -1,9 +1,11 @@
 import json
 import os
 from datetime import datetime
+from functools import wraps
 from pathlib import Path
 
-from flask import Flask, abort, jsonify, request
+import jwt
+from flask import Flask, abort, g, jsonify, request
 from sqlalchemy import create_engine, text
 from werkzeug.exceptions import HTTPException
 
@@ -13,7 +15,11 @@ DATABASE_URL = os.getenv(
 )
 engine = create_engine(DATABASE_URL, pool_pre_ping=True, pool_size=5)
 
+JWT_SECRET = os.getenv("JWT_SECRET", "dev-secret-change-me")
+JWT_ALGORITHM = "HS256"
+
 app = Flask(__name__)
+app.logger.setLevel("INFO")
 
 SERVICE_NAME = "movie-service"
 OWNER = "Kristina"
@@ -43,6 +49,33 @@ SCREENING_QUERY = """
 @app.errorhandler(HTTPException)
 def handle_error(e):
     return jsonify({"error": e.description}), e.code
+
+
+def require_token(view):
+    @wraps(view)
+    def wrapper(*args, **kwargs):
+        header = request.headers.get("Authorization", "")
+        if not header.startswith("Bearer "):
+            abort(401, "Missing token. Send the header Authorization: Bearer <token>.")
+        try:
+            payload = jwt.decode(
+                header[7:],
+                JWT_SECRET,
+                algorithms=[JWT_ALGORITHM],
+                options={"require": ["sub"]},
+            )
+        except jwt.ExpiredSignatureError:
+            abort(401, "Token has expired. Please log in again.")
+        except jwt.InvalidTokenError:
+            abort(401, "Invalid token.")
+        g.user_id = payload["sub"]
+        g.user_name = payload.get("name")
+        app.logger.info(
+            "user %s (%s): %s %s", g.user_id, g.user_name, request.method, request.path
+        )
+        return view(*args, **kwargs)
+
+    return wrapper
 
 
 def movie_to_dict(row):
@@ -164,6 +197,7 @@ def movie_screenings(movie_id):
 
 
 @app.post("/movies")
+@require_token
 def add_movie():
     data = read_body("title", "duration_min")
     params = {
@@ -185,6 +219,7 @@ def add_movie():
 
 
 @app.put("/movies/<int:movie_id>")
+@require_token
 def update_movie(movie_id):
     data = read_body("title", "duration_min")
     params = {
@@ -209,6 +244,7 @@ def update_movie(movie_id):
 
 
 @app.delete("/movies/<int:movie_id>")
+@require_token
 def delete_movie(movie_id):
     with engine.begin() as conn:
         deleted = conn.execute(
@@ -233,6 +269,7 @@ def get_screening(screening_id):
 
 
 @app.post("/screenings")
+@require_token
 def add_screening():
     data = read_body("movie_id", "hall_id", "starts_at")
     params = {
@@ -255,6 +292,7 @@ def add_screening():
 
 
 @app.put("/screenings/<int:screening_id>")
+@require_token
 def update_screening(screening_id):
     data = read_body("hall_id", "starts_at")
     params = {
@@ -278,6 +316,7 @@ def update_screening(screening_id):
 
 
 @app.delete("/screenings/<int:screening_id>")
+@require_token
 def delete_screening(screening_id):
     with engine.begin() as conn:
         deleted = conn.execute(
