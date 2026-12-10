@@ -9,7 +9,7 @@ CineBook je spletna aplikacija za rezervacijo kino vstopnic, zgrajena z mikrosto
 - **Backend:** Python — FastAPI (user-service, reservation-service), Flask (movie-service, hall-seat-service)
 - **Baze:** PostgreSQL (vsaka storitev ima svojo bazo)
 - **Zagon:** Docker Compose (vsaka storitev in baza tečeta v svojem kontejnerju)
-- **Frontend:** Vue (v izdelavi)
+- **Frontend:** Vue 3 + Vite + Vue Router
 - **Avtentikacija:** JWT
 - **Komunikacija med storitvami:** REST
 
@@ -38,7 +38,8 @@ cinebook/
 │   └── hall-seat-service/    # Kristina — Flask (app.py)
 ├── docker-compose.yml
 ├── .env.example
-├── frontend/                 # kasneje (Anja)
+├── gateway/                  # Anja — FastAPI (main.py)
+├── frontend/                 # Anja — Vue 3 + Vite
 └── README.md
 ```
 
@@ -132,6 +133,18 @@ Opombe:
 - Datoteke `init.sql` morajo ostati berljive za vse (mode 644) — postgres kontejnerji jih berejo prek bind mounta kot uporabnik `postgres`.
 - Privzete prijavne podatke za baze najdeš v `.env.example` (po potrebi prekopiraj v `.env`).
 
+Frontend je po zagonu na **http://localhost:8080**, API Gateway na **http://localhost:8000** (`/api/*`).
+
+### Razvoj frontenda (Anja)
+
+Potrebuješ Node.js 22 LTS. Backend + gateway naj tečejo v Dockerju, frontend pa lokalno z vročim osveževanjem:
+
+```bash
+cd frontend
+npm install      # samo prvič
+npm run dev      # http://localhost:5173, /api/* gre na gateway (vrata 8000)
+```
+
 Smoke test (vsaka storitev ima `GET /health`):
 
 ```bash
@@ -145,7 +158,8 @@ Vrata na hostu (znotraj kontejnerja vsaka storitev posluša na vratih 8000):
 
 | Storitev | Vrata na hostu | Baza | Vrata baze na hostu |
 |----------|----------------|------|---------------------|
-| API Gateway (kasneje) | 8000 | — | — |
+| API Gateway | 8000 | — | — |
+| Frontend (nginx) | 8080 | — | — |
 | User Service | 8001 | userdb | 5432 |
 | Reservation Service | 8002 | reservationdb | 5433 |
 | Movie Service | 8003 | moviedb | 5434 |
