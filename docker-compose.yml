@@ -22,6 +22,7 @@ services:
     build: ./services/user-service
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-cinebook}:${POSTGRES_PASSWORD:-cinebook-dev}@user-db:5432/userdb
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-change-me}
     ports:
       - "8001:8000"
     depends_on:
@@ -79,6 +80,7 @@ services:
     build: ./services/movie-service
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-cinebook}:${POSTGRES_PASSWORD:-cinebook-dev}@movie-db:5432/moviedb
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-change-me}
     ports:
       - "8003:8000"
     depends_on:
@@ -106,11 +108,35 @@ services:
     build: ./services/hall-seat-service
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-cinebook}:${POSTGRES_PASSWORD:-cinebook-dev}@hall-seat-db:5432/halldb
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-change-me}
     ports:
       - "8004:8000"
     depends_on:
       hall-seat-db:
         condition: service_healthy
+
+  api-gateway:
+    build: ./gateway
+    environment:
+      USER_SERVICE_URL: http://user-service:8000
+      RESERVATION_SERVICE_URL: http://reservation-service:8000
+      MOVIE_SERVICE_URL: http://movie-service:8000
+      HALL_SEAT_SERVICE_URL: http://hall-seat-service:8000
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-change-me}
+    ports:
+      - "8000:8000"
+    depends_on:
+      - user-service
+      - reservation-service
+      - movie-service
+      - hall-seat-service
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - api-gateway
 
 volumes:
   user-db-data:
