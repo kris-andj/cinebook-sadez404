@@ -9,6 +9,8 @@ from flask import Flask, abort, g, jsonify, request
 from sqlalchemy import create_engine, text
 from werkzeug.exceptions import HTTPException
 
+from rabbit_logger import setup_logging
+
 DATABASE_URL = os.getenv(
     "DATABASE_URL",
     "postgresql+psycopg://cinebook:cinebook-dev@localhost:5432/moviedb",
@@ -19,10 +21,10 @@ JWT_SECRET = os.getenv("JWT_SECRET", "dev-secret-change-me")
 JWT_ALGORITHM = "HS256"
 
 app = Flask(__name__)
-app.logger.setLevel("INFO")
 
 SERVICE_NAME = "movie-service"
 OWNER = "Kristina"
+setup_logging(app, SERVICE_NAME)
 OPENAPI = json.loads((Path(__file__).parent / "openapi.json").read_text(encoding="utf-8"))
 
 SWAGGER_HTML = """<!doctype html>
@@ -70,9 +72,6 @@ def require_token(view):
             abort(401, "Invalid token.")
         g.user_id = payload["sub"]
         g.user_name = payload.get("name")
-        app.logger.info(
-            "user %s (%s): %s %s", g.user_id, g.user_name, request.method, request.path
-        )
         return view(*args, **kwargs)
 
     return wrapper

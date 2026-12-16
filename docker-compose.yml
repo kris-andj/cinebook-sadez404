@@ -1,6 +1,17 @@
 name: cinebook
 
 services:
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   user-db:
     image: postgres:16-alpine
     environment:
@@ -82,10 +93,13 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-cinebook}:${POSTGRES_PASSWORD:-cinebook-dev}@movie-db:5432/moviedb
       JWT_SECRET: ${JWT_SECRET:-dev-secret-change-me}
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/%2F
     ports:
       - "8003:8000"
     depends_on:
       movie-db:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
 
   hall-seat-db:
@@ -110,10 +124,13 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-cinebook}:${POSTGRES_PASSWORD:-cinebook-dev}@hall-seat-db:5432/halldb
       JWT_SECRET: ${JWT_SECRET:-dev-secret-change-me}
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/%2F
     ports:
       - "8004:8000"
     depends_on:
       hall-seat-db:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
 
   api-gateway:
