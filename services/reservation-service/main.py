@@ -2,10 +2,12 @@ import os
 
 import httpx
 import jwt
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import create_engine, text
+
+from rabbit_logger import CORRELATION_HEADER, correlation_id_var, setup_logging
 
 DATABASE_URL = os.getenv(
     "DATABASE_URL",
@@ -24,6 +26,7 @@ app = FastAPI(title="CineBook reservation-service", version="0.1.0")
 
 SERVICE_NAME = "reservation-service"
 OWNER = "Bor"
+setup_logging(app, SERVICE_NAME)
 
 RES_COLUMNS = "id, user_id, screening_id, seat_ids, status, total_price, created_at"
 
@@ -57,14 +60,14 @@ class Reservation(BaseModel):
     )
 
 
-def require_token(authorization: str = Header(default="")) -> str:
+def require_token(request: Request, authorization: str = Header(default="")) -> str:
     if not authorization.startswith("Bearer "):
         raise HTTPException(
             status_code=401,
             detail="Missing token. Send the header Authorization: Bearer <token>.",
         )
     try:
-        jwt.decode(
+        payload = jwt.decode(
             authorization[7:],
             JWT_SECRET,
             algorithms=[JWT_ALGORITHM],
@@ -76,10 +79,16 @@ def require_token(authorization: str = Header(default="")) -> str:
         )
     except jwt.InvalidTokenError:
         raise HTTPException(status_code=401, detail="Invalid token.")
+    request.state.user_id = payload.get("sub")
     return authorization
 
 
 def _upstream(method: str, url: str, service: str, **kwargs) -> httpx.Response:
+    headers = dict(kwargs.pop("headers", None) or {})
+    correlation_id = correlation_id_var.get()
+    if correlation_id:
+        headers.setdefault(CORRELATION_HEADER, correlation_id)
+    kwargs["headers"] = headers
     try:
         resp = http.request(method, url, **kwargs)
     except httpx.HTTPError:
