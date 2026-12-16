@@ -12,6 +12,8 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.exc import IntegrityError
 from werkzeug.exceptions import HTTPException
 
+from rabbit_logger import setup_logging
+
 DATABASE_URL = os.getenv(
     "DATABASE_URL",
     "postgresql+psycopg://cinebook:cinebook-dev@localhost:5432/halldb",
@@ -25,10 +27,10 @@ JWT_SECRET = os.getenv("JWT_SECRET", "dev-secret-change-me")
 JWT_ALGORITHM = "HS256"
 
 app = Flask(__name__)
-app.logger.setLevel("INFO")
 
 SERVICE_NAME = "hall-seat-service"
 OWNER = "Kristina"
+setup_logging(app, SERVICE_NAME)
 OPENAPI = json.loads((Path(__file__).parent / "openapi.json").read_text(encoding="utf-8"))
 
 SWAGGER_HTML = """<!doctype html>
@@ -72,9 +74,6 @@ def require_token(view):
             abort(401, "Invalid token.")
         g.user_id = payload["sub"]
         g.user_name = payload.get("name")
-        app.logger.info(
-            "user %s (%s): %s %s", g.user_id, g.user_name, request.method, request.path
-        )
         return view(*args, **kwargs)
 
     return wrapper
@@ -126,7 +125,8 @@ def read_seat_request():
 def get_screening(screening_id):
     url = f"{MOVIE_SERVICE_URL}/screenings/{screening_id}"
     try:
-        with urllib.request.urlopen(url, timeout=3) as response:
+        upstream_request = urllib.request.Request(url, headers={"X-Correlation-ID": g.correlation_id})
+        with urllib.request.urlopen(upstream_request, timeout=3) as response:
             return json.load(response)
     except urllib.error.HTTPError as e:
         if e.code == 404:
