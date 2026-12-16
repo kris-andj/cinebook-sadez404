@@ -4,11 +4,13 @@ import secrets
 from datetime import datetime, timedelta, timezone
 
 import jwt
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import IntegrityError
+
+from rabbit_logger import setup_logging
 
 DATABASE_URL = os.getenv(
     "DATABASE_URL",
@@ -24,6 +26,7 @@ app = FastAPI(title="CineBook user-service", version="0.1.0")
 
 SERVICE_NAME = "user-service"
 OWNER = "Bor"
+setup_logging(app, SERVICE_NAME)
 
 USER_COLUMNS = "id, email, password_hash, full_name, created_at"
 
@@ -71,7 +74,7 @@ class Token(BaseModel):
     token_type: str = Field(json_schema_extra={"example": "bearer"})
 
 
-def require_token(authorization: str = Header(default="")) -> dict:
+def require_token(request: Request, authorization: str = Header(default="")) -> dict:
     if not authorization.startswith("Bearer "):
         raise HTTPException(
             status_code=401,
@@ -90,6 +93,7 @@ def require_token(authorization: str = Header(default="")) -> dict:
         )
     except jwt.InvalidTokenError:
         raise HTTPException(status_code=401, detail="Invalid token.")
+    request.state.user_id = payload.get("sub")
     return payload
 
 

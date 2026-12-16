@@ -34,10 +34,13 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-cinebook}:${POSTGRES_PASSWORD:-cinebook-dev}@user-db:5432/userdb
       JWT_SECRET: ${JWT_SECRET:-dev-secret-change-me}
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/%2F
     ports:
       - "8001:8000"
     depends_on:
       user-db:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
 
   reservation-db:
@@ -65,10 +68,13 @@ services:
       MOVIE_SERVICE_URL: http://movie-service:8000
       HALL_SEAT_SERVICE_URL: http://hall-seat-service:8000
       JWT_SECRET: ${JWT_SECRET:-dev-secret-change-me}
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/%2F
     ports:
       - "8002:8000"
     depends_on:
       reservation-db:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
 
   movie-db:
@@ -133,6 +139,36 @@ services:
       rabbitmq:
         condition: service_healthy
 
+  log-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-cinebook}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cinebook-dev}
+      POSTGRES_DB: logdb
+    volumes:
+      - log-db-data:/var/lib/postgresql/data
+      - ./services/log-service/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ports:
+      - "127.0.0.1:5436:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  log-service:
+    build: ./services/log-service
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-cinebook}:${POSTGRES_PASSWORD:-cinebook-dev}@log-db:5432/logdb
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/%2F
+    ports:
+      - "8005:8000"
+    depends_on:
+      log-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
   api-gateway:
     build: ./gateway
     environment:
@@ -161,3 +197,4 @@ volumes:
   reservation-db-data:
   movie-db-data:
   hall-seat-db-data:
+  log-db-data:
