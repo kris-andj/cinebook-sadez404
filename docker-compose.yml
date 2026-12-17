@@ -177,13 +177,20 @@ services:
       MOVIE_SERVICE_URL: http://movie-service:8000
       HALL_SEAT_SERVICE_URL: http://hall-seat-service:8000
       JWT_SECRET: ${JWT_SECRET:-dev-secret-change-me}
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/%2F
     ports:
       - "8000:8000"
     depends_on:
-      - user-service
-      - reservation-service
-      - movie-service
-      - hall-seat-service
+      user-service:
+        condition: service_started
+      reservation-service:
+        condition: service_started
+      movie-service:
+        condition: service_started
+      hall-seat-service:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
 
   frontend:
     build: ./frontend
